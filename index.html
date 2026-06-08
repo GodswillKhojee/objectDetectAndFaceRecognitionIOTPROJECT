@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Security Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-database-compat.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --red:    #e03c3c;
+      --red-dim: #7a1c1c;
+      --amber:  #e8a020;
+      --green:  #22c97a;
+      --bg0:    #0b0c0e;
+      --bg1:    #111318;
+      --bg2:    #181c22;
+      --bg3:    #1f242e;
+      --border: rgba(255,255,255,0.07);
+      --border-red: rgba(224,60,60,0.35);
+      --text1:  #f0f2f5;
+      --text2:  #8a9099;
+      --text3:  #565d6b;
+      --mono:   'Share Tech Mono', monospace;
+      --ui:     'Rajdhani', sans-serif;
+    }
+
+    body {
+      font-family: var(--ui);
+      background: var(--bg0);
+      color: var(--text1);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── scan-line overlay ── */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(0,0,0,0.08) 3px,
+        rgba(0,0,0,0.08) 4px
+      );
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* ── header ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 32px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg1);
+      position: sticky; top: 0; z-index: 100;
+    }
+
+    .logo {
+      display: flex; align-items: center; gap: 14px;
+    }
+
+    .logo-icon {
+      width: 36px; height: 36px;
+      border: 2px solid var(--red);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+      animation: pulse-ring 2.5s ease-in-out infinite;
+    }
+    .logo-icon::before {
+      content: '';
+      width: 10px; height: 10px;
+      background: var(--red);
+      border-radius: 50%;
+    }
+
+    @keyframes pulse-ring {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(224,60,60,0.5); }
+      50%       { box-shadow: 0 0 0 8px rgba(224,60,60,0); }
+    }
+
+    .logo-text {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: var(--text1);
+      text-transform: uppercase;
+    }
+    .logo-text span { color: var(--red); }
+
+    .header-right {
+      display: flex; align-items: center; gap: 24px;
+    }
+
+    .status-pill {
+      display: flex; align-items: center; gap: 7px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text2);
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 5px 14px;
+    }
+    .status-pill .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: blink 1.4s ease-in-out infinite;
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+
+    #alert-counter {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text2);
+    }
+    #alert-counter span {
+      color: var(--red);
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    /* ── stat bar ── */
+    .stat-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg1);
+    }
+    .stat-cell {
+      padding: 14px 32px;
+      border-right: 1px solid var(--border);
+    }
+    .stat-cell:last-child { border-right: none; }
+    .stat-label {
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text3);
+      font-family: var(--mono);
+      margin-bottom: 4px;
+    }
+    .stat-value {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text1);
+      font-family: var(--mono);
+    }
+    .stat-value.red   { color: var(--red); }
+    .stat-value.amber { color: var(--amber); }
+    .stat-value.green { color: var(--green); }
+
+    /* ── main layout ── */
+    main {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      min-height: calc(100vh - 113px);
+    }
+
+    /* ── sidebar ── */
+    aside {
+      border-right: 1px solid var(--border);
+      background: var(--bg1);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .aside-title {
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text3);
+      font-family: var(--mono);
+      padding: 0 8px 10px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 6px;
+    }
+
+    .filter-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 9px 12px;
+      cursor: pointer;
+      color: var(--text2);
+      font-family: var(--ui);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .filter-btn .icon {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .filter-btn .count {
+      margin-left: auto;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text3);
+    }
+    .filter-btn:hover, .filter-btn.active {
+      background: var(--bg3);
+      border-color: var(--border);
+      color: var(--text1);
+    }
+    .filter-btn.active .count { color: var(--text2); }
+
+    .filter-btn[data-type="all"]     .icon { background: var(--text2); }
+    .filter-btn[data-type="WANTED PERSON DETECTED"] .icon { background: var(--red); }
+    .filter-btn[data-type="PROHIBITED ITEM SPOTTED"] .icon { background: var(--amber); }
+
+    /* ── feed ── */
+    .feed-area {
+      background: var(--bg0);
+      padding: 28px 32px;
+    }
+
+    .feed-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+    }
+
+    .feed-title {
+      font-size: 13px;
+      font-family: var(--mono);
+      color: var(--text3);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .clear-btn {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text3);
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 5px 12px;
+      cursor: pointer;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .clear-btn:hover { color: var(--red); border-color: var(--red-dim); }
+
+    /* ── card grid ── */
+    #logs {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 16px;
+    }
+
+    /* ── alert card ── */
+    .card {
+      background: var(--bg2);
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      transition: transform 0.15s, border-color 0.2s;
+      animation: slide-in 0.3s ease;
+    }
+    .card:hover { transform: translateY(-2px); border-color: rgba(255,255,255,0.14); }
+
+    @keyframes slide-in {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .card.wanted  { border-top: 2px solid var(--red); }
+    .card.object  { border-top: 2px solid var(--amber); }
+
+    .card-img-wrap {
+      position: relative;
+      background: #000;
+    }
+    .card-img-wrap img {
+      width: 100%;
+      display: block;
+      aspect-ratio: 4/3;
+      object-fit: cover;
+      opacity: 0.92;
+      filter: contrast(1.05);
+    }
+
+    .card-badge {
+      position: absolute;
+      top: 10px; left: 10px;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      padding: 4px 10px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+    .card-badge.wanted  { background: rgba(224,60,60,0.85); color: #fff; }
+    .card-badge.object  { background: rgba(232,160,32,0.85); color: #0b0c0e; }
+
+    .card-ts {
+      position: absolute;
+      bottom: 8px; right: 10px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: rgba(255,255,255,0.55);
+      background: rgba(0,0,0,0.5);
+      padding: 2px 6px;
+      border-radius: 3px;
+    }
+
+    /* scan-line overlay on image */
+    .card-img-wrap::after {
+      content: '';
+      position: absolute; inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px, transparent 2px,
+        rgba(0,0,0,0.12) 2px, rgba(0,0,0,0.12) 3px
+      );
+      pointer-events: none;
+    }
+
+    .card-body {
+      padding: 14px 16px;
+    }
+
+    .card-name {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--text1);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+    }
+    .card-status {
+      font-size: 12px;
+      font-family: var(--mono);
+      letter-spacing: 0.05em;
+    }
+    .card-status.wanted { color: var(--red); }
+    .card-status.object { color: var(--amber); }
+
+    /* ── empty state ── */
+    #empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 80px 20px;
+      color: var(--text3);
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+    #empty .big { font-size: 32px; margin-bottom: 12px; color: var(--text3); }
+
+    /* ── responsive ── */
+    @media (max-width: 860px) {
+      main { grid-template-columns: 1fr; }
+      aside { flex-direction: row; flex-wrap: wrap; padding: 12px 16px; border-right: none; border-bottom: 1px solid var(--border); }
+      .aside-title { width: 100%; }
+      .filter-btn { width: auto; flex: 1; }
+      .stat-bar { grid-template-columns: 1fr; }
+      .stat-cell { border-right: none; border-bottom: 1px solid var(--border); padding: 10px 20px; }
+      header { padding: 14px 18px; }
+      .feed-area { padding: 18px 16px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon"></div>
+      <div class="logo-text">Sentinel <span>AI</span></div>
+    </div>
+    <div class="header-right">
+      <div class="status-pill">
+        <span class="dot"></span>
+        LIVE FEED
+      </div>
+      <div id="alert-counter">ALERTS <span id="total-count">0</span></div>
+    </div>
+  </header>
+
+  <div class="stat-bar">
+    <div class="stat-cell">
+      <div class="stat-label">Total Alerts</div>
+      <div class="stat-value" id="s-total">0</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-label">Wanted Persons</div>
+      <div class="stat-value red" id="s-wanted">0</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-label">Prohibited Items</div>
+      <div class="stat-value amber" id="s-objects">0</div>
+    </div>
+  </div>
+
+  <main>
+    <aside>
+      <div class="aside-title">Filter</div>
+      <button class="filter-btn active" data-type="all" onclick="setFilter('all',this)">
+        <span class="icon"></span> All Alerts
+        <span class="count" id="f-all">0</span>
+      </button>
+      <button class="filter-btn" data-type="WANTED PERSON DETECTED" onclick="setFilter('WANTED PERSON DETECTED',this)">
+        <span class="icon"></span> Wanted Persons
+        <span class="count" id="f-wanted">0</span>
+      </button>
+      <button class="filter-btn" data-type="PROHIBITED ITEM SPOTTED" onclick="setFilter('PROHIBITED ITEM SPOTTED',this)">
+        <span class="icon"></span> Prohibited Items
+        <span class="count" id="f-objects">0</span>
+      </button>
+    </aside>
+
+    <div class="feed-area">
+      <div class="feed-header">
+        <span class="feed-title">Event Log — Latest 10</span>
+        <button class="clear-btn" onclick="clearLog()">Clear Display</button>
+      </div>
+      <div id="logs">
+        <div id="empty">
+          <div class="big">[ ]</div>
+          Awaiting detections from ESP32-CAM...
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    /* ── Firebase config — replace with your own ── */
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      databaseURL: "https://esp32-threat-default-rtdb.asia-southeast1.firebasedatabase.app/",
+      projectId: "esp32-threat",
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    /* ── state ── */
+    let allCards  = [];
+    let counts    = { total: 0, wanted: 0, objects: 0 };
+    let activeFilter = 'all';
+
+    function updateStats() {
+      document.getElementById('s-total').textContent  = counts.total;
+      document.getElementById('s-wanted').textContent = counts.wanted;
+      document.getElementById('s-objects').textContent= counts.objects;
+      document.getElementById('total-count').textContent = counts.total;
+      document.getElementById('f-all').textContent    = counts.total;
+      document.getElementById('f-wanted').textContent = counts.wanted;
+      document.getElementById('f-objects').textContent= counts.objects;
+    }
+
+    function renderCards() {
+      const logs   = document.getElementById('logs');
+      const empty  = document.getElementById('empty');
+      const subset = activeFilter === 'all'
+        ? allCards
+        : allCards.filter(c => c.status === activeFilter);
+
+      logs.innerHTML = '';
+      if (subset.length === 0) {
+        logs.appendChild(empty || makeEmpty());
+        return;
+      }
+
+      subset.forEach(c => logs.appendChild(buildCard(c)));
+    }
+
+    function buildCard(data) {
+      const isWanted = data.status === 'WANTED PERSON DETECTED';
+      const typeClass = isWanted ? 'wanted' : 'object';
+      const badgeText = isWanted ? 'WANTED' : 'PROHIBITED';
+
+      const card = document.createElement('div');
+      card.className = `card ${typeClass}`;
+      card.innerHTML = `
+        <div class="card-img-wrap">
+          <img src="data:image/jpeg;base64,${data.photo}" loading="lazy" />
+          <span class="card-badge ${typeClass}">${badgeText}</span>
+          <span class="card-ts">${data.time}</span>
+        </div>
+        <div class="card-body">
+          <div class="card-name">${data.name}</div>
+          <div class="card-status ${typeClass}">${data.status}</div>
+        </div>
+      `;
+      return card;
+    }
+
+    function setFilter(type, btn) {
+      activeFilter = type;
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderCards();
+    }
+
+    function clearLog() {
+      allCards   = [];
+      counts     = { total: 0, wanted: 0, objects: 0 };
+      updateStats();
+      renderCards();
+    }
+
+    /* ── Firebase listener — identical to original ── */
+    db.ref('Alerts').limitToLast(10).on('child_added', (snapshot) => {
+      const data = snapshot.val();
+
+      // prepend newest
+      allCards.unshift(data);
+
+      counts.total++;
+      if (data.status === 'WANTED PERSON DETECTED')    counts.wanted++;
+      if (data.status === 'PROHIBITED ITEM SPOTTED')   counts.objects++;
+
+      updateStats();
+      renderCards();
+    });
+  </script>
+</body>
+</html>
+

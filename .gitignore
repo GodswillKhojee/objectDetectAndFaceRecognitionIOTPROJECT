@@ -1,0 +1,11 @@
+# Firebase keys
+*.json
+firebase-key.json
+esp32-threat-firebase-adminsdk-fbsvc-986f789c00.json
+
+# Python
+__pycache__/
+*.pyc
+
+# Environment variables
+.env
