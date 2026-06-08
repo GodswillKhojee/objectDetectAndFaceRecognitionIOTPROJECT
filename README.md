@@ -236,23 +236,23 @@ Before running the project, configure:
 
 ## 📸 Demo
 
-Add screenshots here:
 
-### Hardware Setup
+### Project
 
-![Hardware Setup](images/hardware_setup.jpg)
+<img width="578" height="1280" alt="projectfront" src="https://github.com/user-attachments/assets/ea2b6136-164d-47e1-a32b-f021eeee5757" />
+<img width="578" height="1280" alt="projectside" src="https://github.com/user-attachments/assets/8acff28c-f172-466f-b2c5-1185187e2a70" />
 
-### Object Detection
 
-![Object Detection](images/object_detection.jpg)
+### Firebase DB
 
-### Face Recognition
+<img width="1437" height="562" alt="image" src="https://github.com/user-attachments/assets/4ebaefa1-6dbd-46a5-8a18-fbe664040f16" />
 
-![Face Recognition](images/face_recognition.jpg)
 
 ### Dashboard
 
-![Dashboard](images/dashboard.jpg)
+<img width="1793" height="877" alt="image" src="https://github.com/user-attachments/assets/446f2bc1-5a37-414f-81c4-8ce8157249a8" />
+
+
 
 ---
 
